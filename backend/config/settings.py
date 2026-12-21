@@ -41,6 +41,8 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     'rest_framework',
     'apps.core.apps.CoreConfig',
+    'apps.groups.apps.GroupsConfig',
+    'apps.finances.apps.FinancesConfig',
 ]
 
 MIDDLEWARE = [

@@ -1,5 +1,5 @@
 from django.apps import AppConfig
 
 
-class GroupsConfig(AppConfig):
-    name = 'apps.groups'
+class FinancesConfig(AppConfig):
+    name = 'apps.finances'
