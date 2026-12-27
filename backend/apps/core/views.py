@@ -1,7 +1,7 @@
 from django.middleware.csrf import get_token
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect
-from django.contrib.auth import authenticate, login
+from django.contrib.auth import authenticate, login, update_session_auth_hash
 from django.contrib.auth import logout as django_logout
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
@@ -9,7 +9,8 @@ from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from apps.core.models import User
-from apps.core.serializers import UserSerializer, LoginSerializer
+from apps.core.serializers import *
+from apps.core.permissions import IsSuperuser
 
 
 @method_decorator(csrf_protect, name="dispatch")
@@ -36,15 +37,55 @@ class AuthViewSet(viewsets.ViewSet):
         if not user:
             raise AuthenticationFailed('Invalid username and/or password.')
         login(request, user)
-        serializer = UserSerializer(user)
+        serializer = UserReadSerializer(user)
         return Response(serializer.data, status=status.HTTP_200_OK)
 
 
 class UserViewSet(viewsets.ModelViewSet):
     queryset = User.objects.all()
-    serializer_class = UserSerializer
+    permission_classes = [IsAuthenticated]
+    serializer_class = UserReadSerializer
 
-    @action(detail=False, methods=["get"])
+    def get_serializer_class(self):
+        if self.action == "change_password":
+            return ChangePasswordSerializer
+
+        if self.action == "me":
+            if self.request.method == "GET":
+                return UserReadSerializer
+            return UserUpdateSerializer
+
+        if self.action == "create":
+            return UserCreateSerializer
+        if self.action == "update":
+            return UserUpdateSerializer
+        return UserReadSerializer
+
+    def get_permissions(self):
+        if self.action == "create":
+            return [AllowAny()]
+        if self.action in {"me", "change_password"}:
+            return [IsAuthenticated()]
+        return [IsSuperuser()]
+
+    @action(detail=False, methods=["get", "put"])
     def me(self, request):
-        serializer = UserSerializer(request.user)
+        if request.method == "PUT":
+            serializer = self.get_serializer(instance=request.user, data=request.data)
+            serializer.is_valid(raise_exception=True)
+            serializer.save()
+        else:
+            serializer = self.get_serializer(request.user)
         return Response(serializer.data, status=status.HTTP_200_OK)
+
+    @action(detail=False, methods=["post"], url_path="me/change-password")
+    def change_password(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        user = request.user
+        user.set_password(serializer.validated_data["new_password"])
+        user.save(update_fields=["password"])
+
+        update_session_auth_hash(request, user)
+        return Response(status=status.HTTP_204_NO_CONTENT)
