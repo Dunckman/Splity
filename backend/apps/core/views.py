@@ -11,11 +11,17 @@ from rest_framework.response import Response
 from apps.core.models import User
 from apps.core.serializers import *
 from apps.core.permissions import IsSuperuser
+from apps.core.throttling import IPScopedRateThrottle
 
 
 @method_decorator(csrf_protect, name="dispatch")
 class AuthViewSet(viewsets.ViewSet):
     permission_classes = [AllowAny]
+    throttle_classes = [IPScopedRateThrottle]
+
+    def get_throttles(self):
+        self.throttle_scope = "login" if self.action == "create" else None
+        return super().get_throttles()
 
     @action(detail=False, methods=["get"])
     def csrf(self, request):
@@ -45,6 +51,11 @@ class UserViewSet(viewsets.ModelViewSet):
     queryset = User.objects.all()
     permission_classes = [IsAuthenticated]
     serializer_class = UserReadSerializer
+    throttle_classes = [IPScopedRateThrottle]
+
+    def get_throttles(self):
+        self.throttle_scope = "registration" if self.action == "create" else None
+        return super().get_throttles()
 
     def get_serializer_class(self):
         if self.action == "change_password":
